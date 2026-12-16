@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Genstar Helpdesk Chatbot</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(to right, #d7e1ec, #f0f4f7);
+            display: flex;
+            justify-content: center;
+            padding: 50px;
+            margin: 0;
+        }
+        
+        #chatbox {
+            width: 380px;
+            background: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        
+        #chatbox h2 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            background: #fafafa;
+        }
+        
+        .user,
+        .bot {
+            margin: 6px 0;
+            padding: 8px 10px;
+            border-radius: 8px;
+            max-width: 80%;
+            display: inline-block;
+            animation: fadeIn 0.3s ease-in;
+        }
+        
+        .user {
+            background: #d1e7ff;
+            color: #004085;
+            align-self: flex-end;
+            margin-left: auto;
+        }
+        
+        .bot {
+            background: #d4edda;
+            color: #155724;
+            align-self: flex-start;
+            margin-right: auto;
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        
+        .input-area {
+            display: flex;
+            gap: 6px;
+        }
+        
+        textarea {
+            flex: 1;
+            min-height: 40px;
+            max-height: 100px;
+            resize: none;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            padding: 8px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        .clear-btn {
+            margin-top: 6px;
+            background: #dc3545;
+        }
+        
+        .clear-btn:hover {
+            background: #a71d2a;
+        }
+        
+        .time {
+            font-size: 10px;
+            color: #555;
+            margin-top: 2px;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="chatbox">
+        <h2>Genstar Helpdesk Chatbot</h2>
+        <div id="messages"></div>
+        <div class="input-area">
+            <textarea id="userInput" placeholder="Type your question..."></textarea>
+            <button onclick="sendMessage()">Send</button>
+        </div>
+        <button class="clear-btn" onclick="clearChat()">Clear Chat</button>
+    </div>
+
+    <script>
+        // ---------- Knowledge base: each topic has example questions and one answer ----------
+        const faqList = [
+            { topic: "Greeting", q: ["hi", "hello", "hey", "good morning", "good evening"],
+              a: "Hey there! How can I help you today?" },
+            { topic: "Admission", q: ["admission info", "how to take admission", "apply to the college", "admission process", "join the college", "enroll"],
+              a: "For admission queries, please call our Admission Cell at 7908234517." },
+            { topic: "Campus", q: ["campus", "college campus", "how big is the campus", "campus facilities", "tell me about the campus"],
+              a: "Our campus is spread over 9 acres with lush greenery." },
+            { topic: "Placements", q: ["placement", "job", "jobs after college", "do students get hired", "placement record", "companies recruit", "career opportunities", "salary package"],
+              a: "Our college has a 98% placement record!" },
+            { topic: "Timings", q: ["timings", "college time", "what time does college start", "college hours", "when does college open", "working days"],
+              a: "College hours: 9 AM to 5 PM, Monday–Friday." },
+            { topic: "Leave", q: ["leave", "leave application", "how to apply for leave", "take a day off", "absent from class"],
+              a: "Apply for leave on the student portal under 'Leave Application'." },
+            { topic: "Courses", q: ["courses", "departments", "which courses are offered", "what can I study", "branches available", "programs offered", "btech branches"],
+              a: "We offer CSE, ECE, ME, Civil, and AI-ML courses." },
+            { topic: "Contact", q: ["contact", "email", "how can I contact the college", "email address", "reach the college", "help desk"],
+              a: "Email us at admin@college.com." },
+            { topic: "Goodbye", q: ["bye", "goodbye", "see you later", "thank you", "thanks"],
+              a: "Goodbye! Have a great day!" }
+        ];
+
+        // ---------- Simple NLP: tokenize, stem, TF-IDF and cosine similarity ----------
+        const STOP = new Set(["a","an","the","is","are","am","do","does","did","i","you","we","me","my","to","of","in","on","for","and","or","it","can","what","how","about","tell","please","there","be","with","at","will","your","our","which"]);
+
+        function stem(w) {
+            return w.replace(/(ing|ed|es|s)$/, "");
+        }
+
+        function tokenize(text) {
+            return (text.toLowerCase().match(/[a-z0-9]+/g) || [])
+                .filter(w => !STOP.has(w))
+                .map(stem)
+                .filter(w => w.length > 0);
+        }
+
+        // Build one document per topic from its example questions
+        const docs = faqList.map(item => tokenize(item.q.join(" ")));
+        const df = {};
+        docs.forEach(d => new Set(d).forEach(w => df[w] = (df[w] || 0) + 1));
+        const N = docs.length;
+        const idf = w => Math.log((N + 1) / ((df[w] || 0) + 1)) + 1;
+
+        function vectorize(tokens) {
+            const v = {};
+            tokens.forEach(w => v[w] = (v[w] || 0) + 1);
+            for (const w in v) v[w] = v[w] * idf(w);
+            return v;
+        }
+
+        function cosine(a, b) {
+            let dot = 0, na = 0, nb = 0;
+            for (const w in a) { na += a[w] * a[w]; if (b[w]) dot += a[w] * b[w]; }
+            for (const w in b) nb += b[w] * b[w];
+            return (na && nb) ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+        }
+
+        const docVectors = docs.map(vectorize);
+
+        function findAnswer(userText) {
+            const qv = vectorize(tokenize(userText));
+            let best = -1, bestScore = 0;
+            docVectors.forEach((dv, i) => {
+                const s = cosine(qv, dv);
+                if (s > bestScore) { bestScore = s; best = i; }
+            });
+            if (best >= 0 && bestScore >= 0.22) {
+                return { text: faqList[best].a, topic: faqList[best].topic, score: bestScore };
+            }
+            if (best >= 0 && bestScore >= 0.12) {
+                return { text: "I'm not fully sure. Did you mean to ask about " + faqList[best].topic.toLowerCase() + "? Please try rephrasing.", topic: faqList[best].topic, score: bestScore };
+            }
+            return { text: "I'm sorry, I don't have info on that yet. You can ask about admission, courses, placements, timings, campus, leave or contact.", topic: "Unknown", score: bestScore };
+        }
+        // ---------- End of NLP ----------
+
+        function getTime() {
+            const now = new Date();
+            return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function sendMessage() {
+            let input = document.getElementById("userInput");
+            let userText = input.value.trim();
+            if (!userText) return;
+
+            addMessage("You: " + userText, "user");
+            const result = findAnswer(userText);
+            const note = result.topic === "Unknown" ? "" : "Topic: " + result.topic + " | Match: " + Math.round(Math.min(result.score, 1) * 100) + "%";
+            setTimeout(() => addMessage("Bot: " + result.text, "bot", note), 300);
+
+            input.value = "";
+            input.style.height = "40px";
+        }
+
+        function addMessage(text, type, note) {
+            let messages = document.getElementById("messages");
+            let div = document.createElement("div");
+            div.className = type;
+            div.appendChild(document.createTextNode(text)); // safe: no HTML injection
+            if (note) {
+                const n = document.createElement("span");
+                n.className = "time";
+                n.textContent = note;
+                div.appendChild(n);
+            }
+            const t = document.createElement("span");
+            t.className = "time";
+            t.textContent = getTime();
+            div.appendChild(t);
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function clearChat() {
+            document.getElementById("messages").innerHTML = "";
+        }
+
+        document.getElementById("userInput").addEventListener("input", function() {
+            this.style.height = "40px";
+            this.style.height = (this.scrollHeight) + "px";
+        });
+
+        document.getElementById("userInput").addEventListener("keypress", function(e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+
+</html>

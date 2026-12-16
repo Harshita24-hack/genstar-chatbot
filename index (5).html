@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Genstar Helpdesk Chatbot</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(to right, #d7e1ec, #f0f4f7);
+            display: flex;
+            justify-content: center;
+            padding: 50px;
+            margin: 0;
+        }
+        
+        #chatbox {
+            width: 380px;
+            background: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        
+        #chatbox h2 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            background: #fafafa;
+        }
+        
+        .user,
+        .bot {
+            margin: 6px 0;
+            padding: 8px 10px;
+            border-radius: 8px;
+            max-width: 80%;
+            display: inline-block;
+            animation: fadeIn 0.3s ease-in;
+        }
+        
+        .user {
+            background: #d1e7ff;
+            color: #004085;
+            align-self: flex-end;
+            margin-left: auto;
+        }
+        
+        .bot {
+            background: #d4edda;
+            color: #155724;
+            align-self: flex-start;
+            margin-right: auto;
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        
+        .input-area {
+            display: flex;
+            gap: 6px;
+        }
+        
+        textarea {
+            flex: 1;
+            min-height: 40px;
+            max-height: 100px;
+            resize: none;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            padding: 8px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+
+        /* Voice buttons */
+        .mic-btn {
+            background: #28a745;
+            font-size: 16px;
+        }
+
+        .mic-btn:hover {
+            background: #1e7e34;
+        }
+
+        .mic-btn.listening {
+            background: #dc3545;
+        }
+
+        .actions {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+        .actions .clear-btn {
+            flex: 1;
+            margin-top: 0;
+        }
+
+        .speak-btn {
+            background: #6c757d;
+        }
+
+        .speak-btn:hover {
+            background: #545b62;
+        }
+
+        .speak-btn.on {
+            background: #17a2b8;
+        }
+        
+        .clear-btn {
+            margin-top: 6px;
+            background: #dc3545;
+        }
+        
+        .clear-btn:hover {
+            background: #a71d2a;
+        }
+        
+        .time {
+            font-size: 10px;
+            color: #555;
+            margin-top: 2px;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="chatbox">
+        <h2>Genstar Helpdesk Chatbot</h2>
+        <div id="messages"></div>
+        <div class="input-area">
+            <textarea id="userInput" placeholder="Type or speak your question..."></textarea>
+            <button class="mic-btn" id="micBtn" onclick="listen()" title="Speak your question">🎤</button>
+            <button onclick="sendMessage()">Send</button>
+        </div>
+        <div class="actions">
+            <button class="clear-btn" onclick="clearChat()">Clear Chat</button>
+            <button class="speak-btn" id="speakBtn" onclick="toggleSpeak()" title="Read bot replies aloud">🔊 Off</button>
+        </div>
+    </div>
+
+    <script>
+        // ---------- Knowledge base: each topic has example questions and one answer ----------
+        const faqList = [
+            { topic: "Greeting", q: ["hi", "hello", "hey", "good morning", "good evening"],
+              a: "Hey there! How can I help you today?" },
+            { topic: "Admission", q: ["admission info", "how to take admission", "apply to the college", "admission process", "join the college", "enroll"],
+              a: "For admission queries, please call our Admission Cell at 7908234517." },
+            { topic: "Campus", q: ["campus", "college campus", "how big is the campus", "campus facilities", "tell me about the campus"],
+              a: "Our campus is spread over 9 acres with lush greenery." },
+            { topic: "Placements", q: ["placement", "job", "jobs after college", "do students get hired", "placement record", "companies recruit", "career opportunities", "salary package"],
+              a: "Our college has a 98% placement record!" },
+            { topic: "Timings", q: ["timings", "college time", "what time does college start", "college hours", "when does college open", "working days"],
+              a: "College hours: 9 AM to 5 PM, Monday–Friday." },
+            { topic: "Leave", q: ["leave", "leave application", "how to apply for leave", "take a day off", "absent from class"],
+              a: "Apply for leave on the student portal under 'Leave Application'." },
+            { topic: "Courses", q: ["courses", "departments", "which courses are offered", "what can I study", "branches available", "programs offered", "btech branches"],
+              a: "We offer CSE, ECE, ME, Civil, and AI-ML courses." },
+            { topic: "Contact", q: ["contact", "email", "how can I contact the college", "email address", "reach the college", "help desk"],
+              a: "Email us at admin@college.com." },
+            { topic: "Goodbye", q: ["bye", "goodbye", "see you later", "thank you", "thanks"],
+              a: "Goodbye! Have a great day!" }
+        ];
+
+        // ---------- Simple NLP: tokenize, stem, TF-IDF and cosine similarity ----------
+        const STOP = new Set(["a","an","the","is","are","am","do","does","did","i","you","we","me","my","to","of","in","on","for","and","or","it","can","what","how","about","tell","please","there","be","with","at","will","your","our","which","then","so","but","also","just","this","that","these","those","some","any","very","if","as","by","from","was","were","has","have","had","been","would","could","should","ok","okay"]);
+
+        function stem(w) {
+            return w.replace(/(ing|ed|es|s)$/, "");
+        }
+
+        // Words with the same meaning are treated as one word
+        const SYN = { time: "timing", hour: "timing", schedule: "timing", office: "college", institute: "college", university: "college", fee: "fees" };
+
+        function tokenize(text) {
+            return (text.toLowerCase().match(/[a-z0-9]+/g) || [])
+                .filter(w => !STOP.has(w))
+                .map(stem)
+                .map(w => SYN[w] || w)
+                .filter(w => w.length > 0);
+        }
+
+        // Build one document per topic from its example questions
+        const docs = faqList.map(item => tokenize(item.q.join(" ")));
+        const df = {};
+        docs.forEach(d => new Set(d).forEach(w => df[w] = (df[w] || 0) + 1));
+        const N = docs.length;
+        const idf = w => Math.log((N + 1) / ((df[w] || 0) + 1)) + 1;
+
+        function vectorize(tokens) {
+            const v = {};
+            tokens.forEach(w => v[w] = (v[w] || 0) + 1);
+            for (const w in v) v[w] = v[w] * idf(w);
+            return v;
+        }
+
+        function cosine(a, b) {
+            let dot = 0, na = 0, nb = 0;
+            for (const w in a) { na += a[w] * a[w]; if (b[w]) dot += a[w] * b[w]; }
+            for (const w in b) nb += b[w] * b[w];
+            return (na && nb) ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+        }
+
+        const docVectors = docs.map(vectorize);
+
+        // ---------- FEATURE 1: Typo tolerance (edit distance) ----------
+        const vocabulary = Object.keys(df);
+
+        function editDistance(a, b) {
+            const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+            for (let j = 1; j <= b.length; j++) dp[0][j] = j;
+            for (let i = 1; i <= a.length; i++) {
+                for (let j = 1; j <= b.length; j++) {
+                    dp[i][j] = Math.min(
+                        dp[i - 1][j] + 1,
+                        dp[i][j - 1] + 1,
+                        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+                    );
+                }
+            }
+            return dp[a.length][b.length];
+        }
+
+        // Replace a misspelt word with the closest word the bot knows
+        const PROTECTED = new Set(["more", "detail", "details", "that", "again", "explain", "else", "name"]);
+
+        function correctWord(w) {
+            if (df[w] || PROTECTED.has(w) || w.length <= 3 || /\d/.test(w)) return w;
+            const maxDist = w.length <= 6 ? 1 : 2;
+            let best = w, bestDist = maxDist + 1;
+            for (const v of vocabulary) {
+                if (Math.abs(v.length - w.length) > maxDist) continue;
+                const d = editDistance(w, v);
+                if (d < bestDist) { bestDist = d; best = v; }
+            }
+            return best;
+        }
+
+        function correctTokens(tokens) {
+            const fixes = [];
+            const out = tokens.map(w => {
+                const c = correctWord(w);
+                if (c !== w) fixes.push(w + " → " + c);
+                return c;
+            });
+            return { tokens: out, fixes: fixes };
+        }
+
+        function findAnswer(userText) {
+            const fixed = correctTokens(tokenize(userText));
+            const qv = vectorize(fixed.tokens);
+            let best = -1, bestScore = 0;
+            docVectors.forEach((dv, i) => {
+                const s = cosine(qv, dv);
+                if (s > bestScore) { bestScore = s; best = i; }
+            });
+            if (best >= 0 && bestScore >= 0.22) {
+                return { text: faqList[best].a, topic: faqList[best].topic, score: bestScore, fixes: fixed.fixes };
+            }
+            if (best >= 0 && bestScore >= 0.12) {
+                return { text: "I'm not fully sure. Did you mean to ask about " + faqList[best].topic.toLowerCase() + "? Please try rephrasing.", topic: faqList[best].topic, score: bestScore, fixes: fixed.fixes };
+            }
+            return { text: "I'm sorry, I don't have info on that yet. You can ask about admission, courses, placements, timings, campus, leave or contact.", topic: "Unknown", score: bestScore, fixes: fixed.fixes };
+        }
+
+        // ---------- FEATURE 2: Context memory ----------
+        let lastTopic = null;   // topic of the last answered question
+        let userName = null;    // name the user told the bot
+
+        function saveUnknown(text) {
+            // Learning loop: store questions the bot could not answer
+            try {
+                const list = JSON.parse(localStorage.getItem("unknownQuestions") || "[]");
+                list.push({ q: text, time: new Date().toISOString() });
+                localStorage.setItem("unknownQuestions", JSON.stringify(list));
+            } catch (e) { /* storage not available, ignore */ }
+        }
+
+        function getReply(userText) {
+            // 1) Remember the user's name
+            const NOT_NAMES = new Set(["fine","good","ok","okay","great","well","sad","happy","tired","hungry","here","back","new","sorry","student","confused","lost","ready","not","interested","looking","bot","fresher","late","busy","sure","there"]);
+            let nm = userText.match(/\bmy name is ([a-z]+)/i) || userText.match(/^\s*(?:call me|myself)\s+([a-z]+)\s*[.!]?\s*$/i);
+            if (!nm) {
+                // "I am Krish", "I'm Krish", "this is Krish" (only when it is just a name)
+                const m2 = userText.match(/^\s*(?:i am|i'm|im|this is)\s+([a-z]+)\s*[.!]?\s*$/i);
+                if (m2 && !NOT_NAMES.has(m2[1].toLowerCase()) && !df[stem(m2[1].toLowerCase())]) nm = m2;
+            }
+            if (nm) {
+                userName = nm[1].charAt(0).toUpperCase() + nm[1].slice(1).toLowerCase();
+                return { text: "Nice to meet you, " + userName + "! How can I help you today?", topic: "Greeting", score: 1, fixes: [], note: "Remembered your name" };
+            }
+
+            let result = findAnswer(userText);
+            const weak = result.topic === "Unknown" || result.score < 0.22;
+
+            // 2) Short follow-up like "tell me more" or "what about that": reuse the last topic
+            const followUp = /\b(more|detail|details|that|it|again|explain|else)\b/i.test(userText) && tokenize(userText).length <= 3;
+            if (weak && lastTopic && followUp) {
+                const item = faqList.find(f => f.topic === lastTopic);
+                return { text: "Still on " + lastTopic.toLowerCase() + ": " + item.a, topic: lastTopic, score: 0.5, fixes: [], note: "Follow-up on " + lastTopic };
+            }
+
+            // 3) Personalise greeting
+            if (result.topic === "Greeting" && userName && !weak) {
+                result.text = "Hey " + userName + "! How can I help you today?";
+            }
+
+            if (result.topic === "Unknown") saveUnknown(userText);
+            if (!weak && result.topic !== "Greeting" && result.topic !== "Goodbye") lastTopic = result.topic;
+            return result;
+        }
+        // ---------- End of NLP ----------
+
+        function getTime() {
+            const now = new Date();
+            return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // ---------- FEATURE 3: Voice input and output ----------
+        let speakOn = false;
+
+        function toggleSpeak() {
+            speakOn = !speakOn;
+            const b = document.getElementById("speakBtn");
+            b.textContent = speakOn ? "🔊 On" : "🔊 Off";
+            b.classList.toggle("on", speakOn);
+            if (!speakOn && window.speechSynthesis) speechSynthesis.cancel();
+        }
+
+        function speak(text) {
+            if (!window.speechSynthesis) return;
+            speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = "en-IN";
+            speechSynthesis.speak(u);
+        }
+
+        let recog = null;
+        let recognizing = false;
+
+        function resetMic() {
+            const btn = document.getElementById("micBtn");
+            btn.classList.remove("listening");
+            btn.textContent = "🎤";
+            recognizing = false;
+        }
+
+        function listen() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) {
+                alert("Voice input is not supported in this browser. Please use Google Chrome.");
+                return;
+            }
+            // Clicking the mic again while listening stops it
+            if (recognizing && recog) { recog.stop(); return; }
+
+            const btn = document.getElementById("micBtn");
+            const input = document.getElementById("userInput");
+            let spoken = "";
+            recog = new SR();
+            recog.lang = "en-IN";
+            recog.continuous = false;
+            recog.interimResults = true;     // show words live in the box (NOT sent yet)
+            recog.maxAlternatives = 1;
+
+            recog.onstart = () => { recognizing = true; btn.classList.add("listening"); btn.textContent = "🎙️"; };
+            recog.onresult = e => {
+                let t = "";
+                for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + " ";
+                spoken = t.trim();
+                input.value = spoken;        // only fills the box, does not send
+            };
+            recog.onerror = e => {
+                if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+                    alert("Microphone is blocked. Click the lock icon in the address bar and allow the microphone.");
+                }
+            };
+            recog.onend = () => {
+                resetMic();
+                recog = null;
+                if (spoken) sendMessage(true);   // send exactly once, after you stop speaking
+            };
+            recog.start();
+        }
+
+        function sendMessage(byVoice) {
+            let input = document.getElementById("userInput");
+            let userText = input.value.trim();
+            if (!userText) return;
+
+            addMessage("You: " + userText, "user");
+            const result = getReply(userText);
+
+            let note = "";
+            if (result.topic !== "Unknown") {
+                note = "Topic: " + result.topic + " | Match: " + Math.round(Math.min(result.score, 1) * 100) + "%";
+            }
+            if (result.note) note += (note ? " | " : "") + result.note;
+            if (result.fixes && result.fixes.length) note += (note ? " | " : "") + "Corrected: " + result.fixes.join(", ");
+
+            setTimeout(() => {
+                addMessage("Bot: " + result.text, "bot", note);
+                if (byVoice === true || speakOn) speak(result.text);
+            }, 300);
+
+            input.value = "";
+            input.style.height = "40px";
+        }
+
+        function addMessage(text, type, note) {
+            let messages = document.getElementById("messages");
+            let div = document.createElement("div");
+            div.className = type;
+            div.appendChild(document.createTextNode(text)); // safe: no HTML injection
+            if (note) {
+                const n = document.createElement("span");
+                n.className = "time";
+                n.textContent = note;
+                div.appendChild(n);
+            }
+            const t = document.createElement("span");
+            t.className = "time";
+            t.textContent = getTime();
+            div.appendChild(t);
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function clearChat() {
+            document.getElementById("messages").innerHTML = "";
+            lastTopic = null;
+            if (window.speechSynthesis) speechSynthesis.cancel();
+        }
+
+        document.getElementById("userInput").addEventListener("input", function() {
+            this.style.height = "40px";
+            this.style.height = (this.scrollHeight) + "px";
+        });
+
+        document.getElementById("userInput").addEventListener("keypress", function(e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+
+</html>
